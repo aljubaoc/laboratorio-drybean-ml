@@ -124,3 +124,197 @@ print(f"\n--- División train/test ---")
 print(f"Datos de entrenamiento: {X_train.shape[0]} registros ({X_train.shape[0]/len(df)*100:.1f}%)")
 print(f"Datos de prueba: {X_test.shape[0]} registros ({X_test.shape[0]/len(df)*100:.1f}%)")
 print(f"✓ Separación estratificada aplicada (mantiene proporción de clases)")
+
+# =============================================================================
+# 5. MODELADO - CRISP-DM: Modelado - MODELO BASELINE
+# =============================================================================
+
+print("\n" + "=" * 80)
+print("[PASO 4] Entrenamiento de modelo BASELINE - Regresión Logística")
+print("=" * 80)
+
+# Crear pipeline con escalamiento y regresión logística
+baseline_model = Pipeline(steps=[
+    ("scaler", StandardScaler()),
+    ("classifier", LogisticRegression(max_iter=1000, random_state=42))
+])
+
+print("\n--- Entrenando modelo baseline ---")
+baseline_model.fit(X_train, y_train)
+print("✓ Modelo baseline entrenado exitosamente")
+
+# Predicciones
+y_pred_baseline = baseline_model.predict(X_test)
+
+# Evaluación
+accuracy_baseline = accuracy_score(y_test, y_pred_baseline)
+f1_baseline = f1_score(y_test, y_pred_baseline, average="macro")
+
+print("\n--- RESULTADOS MODELO BASELINE ---")
+print(f"Accuracy: {accuracy_baseline:.4f} ({accuracy_baseline*100:.2f}%)")
+print(f"F1 Score (macro): {f1_baseline:.4f}")
+print("\n--- Reporte de clasificación ---")
+print(classification_report(y_test, y_pred_baseline))
+
+# =============================================================================
+# 6. MODELADO - MODELO MEJORADO - Random Forest
+# =============================================================================
+
+print("\n" + "=" * 80)
+print("[PASO 5] Entrenamiento de modelo MEJORADO - Random Forest")
+print("=" * 80)
+
+# Crear y entrenar Random Forest
+forest_model = RandomForestClassifier(
+    n_estimators=200,
+    random_state=42,
+    class_weight="balanced"
+)
+
+print("\n--- Entrenando Random Forest (200 árboles) ---")
+forest_model.fit(X_train, y_train)
+print("✓ Random Forest entrenado exitosamente")
+
+# Predicciones
+y_pred_forest = forest_model.predict(X_test)
+
+# Evaluación
+accuracy_forest = accuracy_score(y_test, y_pred_forest)
+f1_forest = f1_score(y_test, y_pred_forest, average="macro")
+
+print("\n--- RESULTADOS RANDOM FOREST ---")
+print(f"Accuracy: {accuracy_forest:.4f} ({accuracy_forest*100:.2f}%)")
+print(f"F1 Score (macro): {f1_forest:.4f}")
+print("\n--- Reporte de clasificación ---")
+print(classification_report(y_test, y_pred_forest))
+
+# =============================================================================
+# 7. EVALUACIÓN - CRISP-DM: Evaluación
+# =============================================================================
+
+print("\n" + "=" * 80)
+print("[PASO 6] Comparación de modelos")
+print("=" * 80)
+
+# Tabla comparativa
+results = pd.DataFrame({
+    "Modelo": ["Logistic Regression", "Random Forest"],
+    "Accuracy": [accuracy_baseline, accuracy_forest],
+    "F1 Macro": [f1_baseline, f1_forest]
+})
+
+print("\n--- COMPARACIÓN DE MODELOS ---")
+print(results.to_string(index=False))
+
+# Determinar mejor modelo
+best_model_idx = results["F1 Macro"].idxmax()
+best_model_name = results.loc[best_model_idx, "Modelo"]
+print(f"\n✓ Mejor modelo según F1 Macro: {best_model_name}")
+
+# Decisión: usar Random Forest como modelo final
+final_model = forest_model
+final_predictions = y_pred_forest
+print(f"✓ Modelo final seleccionado: Random Forest")
+
+# Matriz de confusión
+print("\n--- Generando matriz de confusión ---")
+fig, ax = plt.subplots(figsize=(10, 8))
+ConfusionMatrixDisplay.from_predictions(
+    y_test,
+    final_predictions,
+    ax=ax,
+    cmap='Blues',
+    xticks_rotation=45
+)
+plt.title("Matriz de Confusión - Random Forest", fontsize=14, fontweight='bold')
+plt.tight_layout()
+plt.savefig("outputs/reports/matriz_confusion.png", dpi=300, bbox_inches='tight')
+print("✓ Matriz de confusión guardada en: outputs/reports/matriz_confusion.png")
+plt.close()
+
+# Importancia de variables
+print("\n--- Calculando importancia de variables ---")
+feature_importance = pd.DataFrame({
+    "Variable": X.columns,
+    "Importancia": final_model.feature_importances_
+})
+feature_importance = feature_importance.sort_values(by="Importancia", ascending=False)
+
+print("\n--- Top 10 variables más importantes ---")
+print(feature_importance.head(10).to_string(index=False))
+
+# Gráfico de importancia
+plt.figure(figsize=(10, 6))
+feature_importance.head(10).plot(
+    x="Variable",
+    y="Importancia",
+    kind="barh",
+    color='coral',
+    legend=False
+)
+plt.title("Top 10 Variables Más Importantes - Random Forest", fontsize=14, fontweight='bold')
+plt.xlabel("Importancia", fontsize=12)
+plt.ylabel("Variable", fontsize=12)
+plt.gca().invert_yaxis()
+plt.tight_layout()
+plt.savefig("outputs/reports/importancia_variables.png", dpi=300, bbox_inches='tight')
+print("✓ Gráfico guardado en: outputs/reports/importancia_variables.png")
+plt.close()
+
+# =============================================================================
+# 8. DESPLIEGUE - CRISP-DM: Despliegue
+# =============================================================================
+
+print("\n" + "=" * 80)
+print("[PASO 7] Guardando modelo final")
+print("=" * 80)
+
+# Guardar modelo
+model_path = "outputs/models/random_forest_drybean.joblib"
+joblib.dump(final_model, model_path)
+print(f"✓ Modelo guardado en: {model_path}")
+
+# Guardar también el scaler del baseline (por si se usa)
+scaler_path = "outputs/models/baseline_pipeline.joblib"
+joblib.dump(baseline_model, scaler_path)
+print(f"✓ Pipeline baseline guardado en: {scaler_path}")
+
+# Probar carga del modelo y predicción
+print("\n--- Probando carga y predicción del modelo ---")
+loaded_model = joblib.load(model_path)
+sample = X_test.iloc[[0]]
+prediction = loaded_model.predict(sample)
+real_value = y_test.iloc[0]
+
+print(f"Predicción: {prediction[0]}")
+print(f"Valor real: {real_value}")
+print(f"✓ {'CORRECTA' if prediction[0] == real_value else 'INCORRECTA'}")
+
+# Función reutilizable para predicciones
+def predict_bean_class(model, input_data):
+    """
+    Función para predecir la clase de frijol dado un modelo y datos de entrada.
+    
+    Args:
+        model: Modelo entrenado
+        input_data: DataFrame con las características del frijol
+    
+    Returns:
+        str: Clase predicha
+    """
+    prediction = model.predict(input_data)
+    return prediction[0]
+
+print("\n--- Probando función de predicción ---")
+example_prediction = predict_bean_class(loaded_model, sample)
+print(f"Resultado de función: {example_prediction}")
+
+print("\n" + "=" * 80)
+print("LABORATORIO COMPLETADO EXITOSAMENTE")
+print("=" * 80)
+print("\nArchivos generados:")
+print("  - outputs/reports/distribucion_clases.png")
+print("  - outputs/reports/matriz_confusion.png")
+print("  - outputs/reports/importancia_variables.png")
+print("  - outputs/models/random_forest_drybean.joblib")
+print("  - outputs/models/baseline_pipeline.joblib")
