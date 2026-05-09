@@ -77,6 +77,11 @@ if duplicated_rows > 0:
     df = df.drop_duplicates()
     print(f"✓ Duplicados eliminados. Nuevas dimensiones: {df.shape}")
 
+# Guardar dataset limpio
+print("\n--- Guardando dataset limpio ---")
+df.to_csv("data/processed/dry_bean_clean.csv", index=False)
+print("✓ Dataset limpio guardado en: data/processed/dry_bean_clean.csv")
+
 # Distribución de clases
 print("\n--- Distribución de la variable objetivo 'Class' ---")
 class_counts = df["Class"].value_counts()
@@ -205,6 +210,37 @@ results = pd.DataFrame({
 
 print("\n--- COMPARACIÓN DE MODELOS ---")
 print(results.to_string(index=False))
+
+# Guardar comparación en CSV
+results.to_csv("outputs/reports/comparacion_modelos.csv", index=False)
+print("✓ Comparación guardada en: outputs/reports/comparacion_modelos.csv")
+
+# Gráfico de comparación de modelos
+print("--- Generando gráfico de comparación ---")
+fig, axes = plt.subplots(1, 2, figsize=(12, 5))
+
+# Gráfico 1: Accuracy
+results.plot(x='Modelo', y='Accuracy', kind='bar', ax=axes[0], color=['steelblue', 'coral'], legend=False)
+axes[0].set_title('Comparación de Accuracy', fontsize=12, fontweight='bold')
+axes[0].set_ylabel('Accuracy', fontsize=11)
+axes[0].set_xlabel('Modelo', fontsize=11)
+axes[0].set_ylim([0.88, 0.95])
+axes[0].axhline(y=0.90, color='green', linestyle='--', alpha=0.5, label='Objetivo 90%')
+axes[0].legend()
+axes[0].tick_params(axis='x', rotation=45)
+
+# Gráfico 2: F1 Macro
+results.plot(x='Modelo', y='F1 Macro', kind='bar', ax=axes[1], color=['steelblue', 'coral'], legend=False)
+axes[1].set_title('Comparación de F1 Macro', fontsize=12, fontweight='bold')
+axes[1].set_ylabel('F1 Macro', fontsize=11)
+axes[1].set_xlabel('Modelo', fontsize=11)
+axes[1].set_ylim([0.88, 0.95])
+axes[1].tick_params(axis='x', rotation=45)
+
+plt.tight_layout()
+plt.savefig("outputs/reports/comparacion_modelos.png", dpi=300, bbox_inches='tight')
+print("✓ Gráfico de comparación guardado en: outputs/reports/comparacion_modelos.png")
+plt.close()
 
 # Determinar mejor modelo
 best_model_idx = results["F1 Macro"].idxmax()
